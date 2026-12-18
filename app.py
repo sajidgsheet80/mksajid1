@@ -316,13 +316,13 @@ from flask import Flask, Response, jsonify, request
 def opt(flag, default):
     return sys.argv[sys.argv.index(flag) + 1] if flag in sys.argv and sys.argv.index(flag) + 1 < len(sys.argv) else default
 
-TALLY = opt("--tally", "http://localhost:9000")   # <-- Tally's server address
-PORT = int(opt("--port", 8080))                   # <-- port of this website
-DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tally_data.db")
+TALLY = "http://localhost:9000"  # Hard-coded Tally server URL; change this value in this file if needed
+PORT = int(os.environ.get("PORT", opt("--port", 8080)))                   # <-- port of this website
+DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tally_data.db")  # Hard-coded database file path
 EVERY = 10         # seconds between checks for new records
 RECONCILE = 60     # seconds between checks for deleted vouchers
 FULL_MASTERS = 300 # seconds between forced re-reads of balances
-PIN = sys.argv[sys.argv.index("--pin") + 1] if "--pin" in sys.argv else None
+PIN = "Tally@Dashboard#2026"  # Hard-coded dashboard password; change this value before deployment if desired
 
 LOCK = threading.Lock()  # Tally handles requests serially
 ACTIVE = {}              # company and period the website is looking at
@@ -606,10 +606,6 @@ app = Flask(__name__)
 
 @app.before_request
 def guard():
-    if not PIN:  # block other host names pointing at this PC
-        if request.host.split(":")[0] not in ("localhost", "127.0.0.1"):
-            return Response("Forbidden", 403)
-        return
     want = "Basic " + base64.b64encode(f"tally:{PIN}".encode()).decode()
     if not hmac.compare_digest(request.headers.get("Authorization", ""), want):
         return Response("PIN needed", 401, {"WWW-Authenticate": 'Basic realm="Tally"'})
@@ -667,10 +663,8 @@ if __name__ == "__main__":
     if "--test" in sys.argv:
         test_connection(); sys.exit()
     init_db()
-    if "--tally" not in sys.argv and get_meta("tally_url"):
-        TALLY = get_meta("tally_url")   # address saved from the website
     threading.Thread(target=watcher, daemon=True).start()
     print(f"Open http://localhost:{PORT}" + (f"  (phone: http://<this-PC-IP>:{PORT}, user tally)" if PIN else ""))
     print(f"Database: {DB}")
     # use_reloader=False so the background sync thread isn't started twice
-    app.run(host="0.0.0.0" if PIN else "127.0.0.1", port=PORT, threaded=True, use_reloader=False)
+    app.run(host="0.0.0.0", port=PORT, threaded=True, use_reloader=False)
